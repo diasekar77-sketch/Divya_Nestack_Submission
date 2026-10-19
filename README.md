@@ -1,84 +1,78 @@
 
 # Webhook Delivery Engine – Nestack Assessment
 
-A custom-built backend service and background worker that manages reliable webhook ingestion, HTTP dispatch, scheduled retries, HMAC signature verification, and inspection endpoints without relying on external task queue brokers such as Celery or BullMQ.
+A custom-built backend service and background worker designed to handle reliable webhook ingestion, HTTP delivery, scheduled retries, HMAC-SHA256 signature verification, and delivery inspection without relying on external task queue brokers.
 
-## Table of Contents
+## Live Deployment
 
-- [Overview](#overview)
-- [Architecture](#architecture)
-- [Retry Schedule](#retry-schedule)
-- [Prerequisites](#prerequisites)
-- [Setup and Installation](#setup-and-installation)
-- [Running the Application](#running-the-application)
-- [HMAC Signature Verification](#hmac-signature-verification)
-- [Server Restart and Crash Recovery](#server-restart-and-crash-recovery)
-- [Deployment](#deployment)
+- **Live Application:** https://divya-nestack-submission-1.onrender.com
+- **API Documentation (ReDoc):** https://divya-nestack-submission-1.onrender.com/redoc
+- **Interactive API Documentation (Swagger):** https://divya-nestack-submission-1.onrender.com/docs
 
-## Overview
+> Note: The deployment links should be tested before submission. The API documentation pages depend on the corresponding endpoints being enabled in the deployed application.
 
-The Webhook Delivery Engine is designed to deliver webhook events reliably, record delivery attempts, and retry failed deliveries according to a predefined schedule.
+## Project Overview
+
+The Webhook Delivery Engine is a backend application that processes webhook events and manages delivery attempts using a custom background worker and persistent SQLite storage.
 
 ### Key Features
 
 - Webhook event ingestion through an API.
-- HTTP POST dispatch to configured webhook endpoints.
-- Custom background worker for processing webhook deliveries.
-- Scheduled retries with configurable delays.
-- SQLite-based persistent storage for events and delivery attempts.
-- HMAC-SHA256 signatures for webhook payload verification.
-- Event status tracking and structured attempt logs.
-- Recovery of pending deliveries after application restarts.
-- No external task queue brokers required.
+- HTTP POST delivery to configured webhook endpoints.
+- Custom background worker for delivery processing.
+- Scheduled retries for failed webhook deliveries.
+- Persistent event and delivery-attempt tracking using SQLite.
+- HMAC-SHA256 signature generation and verification.
+- Event status inspection and structured attempt logs.
+- Recovery of eligible deliveries after application restarts.
+- No external task queue brokers such as Celery or BullMQ.
 
 ## Architecture
 
-The application consists of three main components:
+The application consists of the following components.
 
 ### 1. API Server
 
-The API server accepts incoming webhook events, stores event information in the database, and exposes endpoints for inspecting event status and delivery attempts.
+The API server accepts incoming webhook events, stores event information, and exposes endpoints for inspecting event status and delivery attempts.
 
 **Technology:** Python and FastAPI.
 
 ### 2. Background Delivery Worker
 
-The background worker runs independently of the API server. It retrieves eligible events from the database, dispatches HTTP requests, records the results, and schedules retries when deliveries fail.
+The background worker processes eligible events, dispatches HTTP requests, records delivery results, and schedules retries following failures.
 
 **File:** `worker.py`
 
-The worker uses a custom processing loop rather than external task queue systems such as Celery or BullMQ.
+The worker uses a custom background processing loop rather than an external task queue broker.
 
 ### 3. Persistent Storage
 
-SQLite stores webhook events, delivery statuses, attempt history, and scheduled retry timestamps.
+SQLite stores webhook event information, delivery statuses, attempt history, and scheduled retry timestamps.
 
 **Database:** `webhooks.db`
 
-This persistent storage allows the application to resume eligible deliveries after a restart.
+Persistent storage allows the worker to recover eligible events after restarts.
 
 ## Retry Schedule
 
-Webhook delivery attempts follow the schedule below.
+The configured retry schedule is as follows.
 
 | Attempt | Schedule | Description |
 |---|---|---|
-| Initial attempt | Immediately | First delivery attempt after ingestion |
-| Retry 1 | After 30 seconds | First retry following a failed delivery |
-| Retry 2 | After 5 minutes | Second retry following another failure |
+| Initial attempt | Immediately | First delivery attempt |
+| Retry 1 | After 30 seconds | First retry following failure |
+| Retry 2 | After 5 minutes | Second retry following failure |
 | Retry 3 | After 30 minutes | Third and final retry |
 | Dead state | After 4 total failed attempts | Event is marked as `dead` |
 
-The engine allows a maximum of **4 total delivery attempts**: one initial attempt and three retries.
+The engine allows a maximum of four delivery attempts: one initial attempt and three retries.
 
 If all four attempts fail, the event transitions to the `dead` state and is no longer eligible for automatic retries.
 
 ## Prerequisites
 
-Ensure the following are installed:
-
 - Python 3.10 or a compatible version supported by the project dependencies.
-- pip, the Python package installer.
+- pip.
 - Git.
 - A terminal or command prompt.
 
@@ -87,29 +81,22 @@ Ensure the following are installed:
 ### 1. Clone the Repository
 
 ```bash
-git clone <YOUR_GITHUB_REPOSITORY_URL>
+git clone <YOUR_PRIVATE_REPOSITORY_URL>
 cd <YOUR_REPOSITORY_DIRECTORY>
 ```
 
-Replace the placeholders with your repository URL and directory name.
+Replace the placeholders with your private repository URL and directory name.
 
 ### 2. Create a Virtual Environment
 
-**Linux / macOS:**
+**Linux / macOS**
 
 ```bash
 python3 -m venv venv
 source venv/bin/activate
 ```
 
-**Windows (Command Prompt):**
-
-```bat
-python -m venv venv
-venv\Scripts\activate
-```
-
-**Windows (PowerShell):**
+**Windows**
 
 ```powershell
 python -m venv venv
@@ -122,57 +109,53 @@ python -m venv venv
 pip install -r requirements.txt
 ```
 
-Ensure that `requirements.txt` contains all dependencies required by the API server and worker.
+Ensure that `requirements.txt` includes the dependencies needed by the API server and background worker.
 
-## Running the Application
+## Running the Application Locally
 
-The API server and background worker must run concurrently in separate terminal windows.
+Run the API server and background worker concurrently in separate terminal windows.
 
-### Terminal 1: Start the API Server
-
-Activate the virtual environment and execute:
+### Terminal 1: API Server
 
 ```bash
 uvicorn main:app --reload --port 8000
 ```
 
-The API server will be available at:
+Local API URL:
 
-- **API Base URL:** http://localhost:8000
-- **Swagger UI:** http://localhost:8000/docs
-- **ReDoc:** http://localhost:8000/redoc
+http://localhost:8000
 
-The documentation interfaces are available if enabled by the FastAPI application.
+Interactive API documentation:
 
-### Terminal 2: Start the Background Worker
+http://localhost:8000/docs
 
-Activate the same virtual environment and execute:
+ReDoc documentation:
+
+http://localhost:8000/redoc
+
+### Terminal 2: Background Worker
 
 ```bash
 python worker.py
 ```
 
-The worker will process eligible webhook events and handle scheduled retries according to the implementation.
-
-Keep both processes running while testing webhook delivery.
+Keep the worker running to process eligible webhook events and scheduled retries.
 
 ## HMAC Signature Verification
 
 Every outgoing HTTP POST request includes an `X-Webhook-Signature` header containing the hexadecimal HMAC-SHA256 digest of the raw request body.
 
-### Configuration
+### Signing Secret
 
-The assessment specifies the following webhook signing secret:
+The assessment specifies the following secret:
 
 ```text
 nestack_secure_webhook_secret_2026
 ```
 
-For production deployments, store the signing secret in an environment variable rather than hardcoding it in source code.
+For production deployments, secrets should be stored in environment variables rather than hardcoded in source files.
 
 ### Python Verification Example
-
-The following example verifies an incoming webhook signature using the raw request body.
 
 ```python
 import hashlib
@@ -191,83 +174,98 @@ def verify_webhook(body_bytes: bytes, received_sig: str) -> bool:
     return hmac.compare_digest(computed, received_sig)
 ```
 
-The verification process:
-
-1. Reads the original request body as bytes.
-2. Computes the HMAC-SHA256 digest using the shared secret.
-3. Compares the computed signature with the received signature using `hmac.compare_digest`.
-4. Accepts the signature only when the values match.
-
-**Important:** The sender and receiver must use the same secret and the exact same raw request body when calculating the signature.
+The sender and receiver must use the same secret and the exact same raw request body to calculate the signature.
 
 ## Server Restart and Crash Recovery
 
-The application uses SQLite to persist event information, delivery attempts, and scheduled retry timestamps.
+The application persists event records, delivery attempts, and retry timestamps in SQLite.
 
-When the API server or background worker restarts, the stored information remains available.
+After a restart, the worker checks the database for events eligible for processing, including pending events and failed events whose scheduled retry time has arrived, according to the implemented status and retry logic.
 
-On startup, the worker checks the database for events eligible for processing, including:
+This design supports recovery after process restarts without relying exclusively on in-memory timers.
 
-- Events in `pending` status.
-- Failed events whose scheduled retry time has arrived, according to the application's status and retry logic.
+Actual delivery guarantees depend on database transactions, worker scheduling, and duplicate-delivery handling. A crash during an HTTP request may result in a duplicate delivery unless idempotency safeguards are implemented.
 
-The worker can then resume eligible deliveries without depending on an in-memory retry timer.
+## Testing and API Inspection
 
-This approach improves resilience against process restarts and helps prevent events from being lost during normal application recovery.
+Use the deployed API documentation to inspect available endpoints:
 
-Actual delivery guarantees depend on the database transactions, worker scheduling logic, and handling of concurrent attempts. A crash during an HTTP request can result in a duplicate delivery unless additional idempotency safeguards are implemented.
+- **ReDoc:** https://divya-nestack-submission-1.onrender.com/redoc
+- **Swagger UI:** https://divya-nestack-submission-1.onrender.com/docs
 
-## API Inspection and Testing
+Depending on the implemented endpoints, test the following:
 
-Use the FastAPI Swagger interface to inspect the available endpoints:
+- Webhook event submission.
+- Successful webhook delivery.
+- Failed delivery and retry scheduling.
+- Event status inspection.
+- Delivery attempt history.
+- Transition to the `dead` state after all attempts fail.
 
-```text
-http://localhost:8000/docs
-```
+## Repository and Submission Requirements
 
-Depending on the endpoints implemented in the project, you can use the API to:
+This repository is intended for the Nestack hiring assessment.
 
-- Submit webhook events.
-- Inspect event delivery status.
-- Review delivery attempt history.
-- Test delivery failures and retry behavior.
+### Repository Configuration
 
-Use a reachable test endpoint to verify successful delivery, and an intentionally failing endpoint to test retry scheduling and the final `dead` state.
+- **Repository Name:** `Divya_Nestack_Submission`
+- **Visibility:** Private
+- **README:** `README.md` in the repository root.
+- **Source Code:** Include the complete application codebase.
+- **ZIP Archive:** Include a ZIP file of the complete codebase, as required by the assessment.
+- **Live Deployment:** https://divya-nestack-submission-1.onrender.com
 
-## Deployment
+### Evaluator Contributors
 
-**Live Deployment URL:** [Add your deployed application URL here]
+Add the following evaluator email addresses as collaborators to the private GitHub repository:
 
-Replace the placeholder with the actual deployment URL before submitting the assessment.
+- bishal@nestack.com
+- sannidhya@nestack.com
+- sanjay@nestack.com
 
-If the application has not been deployed, leave the deployment status clearly marked as pending rather than providing a nonfunctional URL.
+**Important:** Repository collaborators must be invited through GitHub's repository settings. Listing their email addresses in this README does not grant repository access.
+
+### ZIP File Contents
+
+The ZIP archive should contain the source code and files necessary to run the project, including:
+
+- `main.py`
+- `worker.py`
+- `requirements.txt`
+- `README.md`
+- Any additional application modules and required configuration files.
+
+Include other required project assets where applicable. Exclude the virtual environment, cache directories, unnecessary build artifacts, and sensitive credentials.
+
+### Credentials
+
+If the application requires authentication, provide the necessary evaluation credentials through the submission channel approved by the assessment team. Do not commit passwords, API keys, or production secrets to the repository.
 
 ## Project Structure
 
-The following is the expected high-level structure based on the application files described in this README. Adjust it to match your actual repository.
+Expected high-level structure; adjust it to match the actual codebase.
 
 ```text
-webhook-delivery-engine/
+Divya_Nestack_Submission/
 ├── main.py
 ├── worker.py
 ├── requirements.txt
+├── README.md
 ├── webhooks.db
-└── README.md
+└── ... additional project files
 ```
 
-The SQLite database may be generated automatically when the application starts. Do not commit a database containing sensitive or personal data to a public repository.
+The SQLite database may be generated automatically. Do not include sensitive or personal data in a committed database or ZIP archive.
 
-## Assessment Notes
+## Assessment Summary
 
-- No external task queue broker is required.
-- Delivery attempts and retry scheduling are backed by persistent storage.
-- Webhook signatures use HMAC-SHA256.
-- Failed events are retried according to the configured schedule.
-- Events that exhaust all four attempts are marked as `dead`.
-- The deployment URL and project structure should be updated to reflect the actual implementation.
+- **Project:** Webhook Delivery Engine
+- **Assessment:** Nestack
+- **Primary Technologies:** Python, FastAPI, SQLite, HTTP, HMAC-SHA256
+- **Deployment:** https://divya-nestack-submission-1.onrender.com
+- **API Documentation:** https://divya-nestack-submission-1.onrender.com/redoc
+- **Repository Visibility:** Private
 
 ---
 
-**Project:** Webhook Delivery Engine  
-**Assessment:** Nestack  
-**Primary Technologies:** Python, FastAPI, SQLite, HTTP, HMAC-SHA256
+Developed and submitted for the Nestack technical assessment.
